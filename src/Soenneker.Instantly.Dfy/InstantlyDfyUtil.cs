@@ -85,20 +85,25 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
     public async ValueTask<ListDfyEmailAccountOrder200Response> GetAll(string? startingAfter = null,
         CancellationToken cancellationToken = default)
     {
-        var result = new ListDfyEmailAccountOrder200Response
-        {
-            Items = []
-        };
-
+        var result = new ListDfyEmailAccountOrder200Response();
+        InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
+        var endpoint = client.Api.V2.DfyEmailAccountOrders;
         while (true)
         {
-            ListDfyEmailAccountOrder200Response? response =
-                await GetList(_batchSize, startingAfter, cancellationToken).NoSync();
+            if (_log)
+                _logger.LogDebug("Getting Instantly DFY email account orders...");
+
+            ListDfyEmailAccountOrder200Response? response = await endpoint.GetAsync(config =>
+            {
+                config.QueryParameters.Limit = _batchSize;
+                config.QueryParameters.StartingAfter = startingAfter;
+            }, cancellationToken).NoSync();
 
             if (response?.Items == null || response.Items.Count == 0)
                 break;
 
-            result.Items.AddRange(response.Items);
+            if (result.Items == null) result.Items = response.Items;
+            else result.Items.AddRange(response.Items);
             result.NextStartingAfter = response.NextStartingAfter;
 
             if (response.Items.Count < _batchSize || string.IsNullOrWhiteSpace(response.NextStartingAfter))
@@ -110,6 +115,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
             startingAfter = response.NextStartingAfter;
         }
 
+        result.Items ??= [];
         return result;
     }
 
@@ -132,20 +138,26 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
     public async ValueTask<ListDfyEmailAccountOrdersAccounts200Response> GetAllAccounts(string? startingAfter = null,
         bool? withPasswords = null, CancellationToken cancellationToken = default)
     {
-        var result = new ListDfyEmailAccountOrdersAccounts200Response
-        {
-            Items = []
-        };
-
+        var result = new ListDfyEmailAccountOrdersAccounts200Response();
+        InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
+        var endpoint = client.Api.V2.DfyEmailAccountOrders.Accounts;
         while (true)
         {
-            ListDfyEmailAccountOrdersAccounts200Response? response =
-                await GetAccountList(_batchSize, startingAfter, withPasswords, cancellationToken).NoSync();
+            if (_log)
+                _logger.LogDebug("Getting Instantly DFY email accounts...");
+
+            ListDfyEmailAccountOrdersAccounts200Response? response = await endpoint.GetAsync(config =>
+            {
+                config.QueryParameters.Limit = _batchSize;
+                config.QueryParameters.StartingAfter = startingAfter;
+                config.QueryParameters.WithPasswords = withPasswords;
+            }, cancellationToken).NoSync();
 
             if (response?.Items == null || response.Items.Count == 0)
                 break;
 
-            result.Items.AddRange(response.Items);
+            if (result.Items == null) result.Items = response.Items;
+            else result.Items.AddRange(response.Items);
             result.NextStartingAfter = response.NextStartingAfter;
 
             if (response.Items.Count < _batchSize || string.IsNullOrWhiteSpace(response.NextStartingAfter))
@@ -157,6 +169,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
             startingAfter = response.NextStartingAfter;
         }
 
+        result.Items ??= [];
         return result;
     }
 
