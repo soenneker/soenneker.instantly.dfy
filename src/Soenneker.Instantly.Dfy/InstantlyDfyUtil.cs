@@ -34,7 +34,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
     public async ValueTask<CreateDfyEmailAccountOrder200Response?> Create(CreateDfyEmailAccountOrderRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (_log)
+        if (_log && _logger.IsEnabled(LogLevel.Debug))
             _logger.LogDebug("Creating Instantly DFY email account order. Simulation: {simulation}",
                 request.Simulation);
 
@@ -186,7 +186,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
     public async ValueTask<CheckDomainsAvailability200Response?> CheckDomainsAvailability(
         CheckDomainsAvailabilityRequest request, CancellationToken cancellationToken = default)
     {
-        if (_log)
+        if (_log && _logger.IsEnabled(LogLevel.Debug))
             _logger.LogDebug("Checking Instantly DFY domain availability. Count: {count}", request.Domains?.Count);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
@@ -218,7 +218,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
     public async ValueTask<GenerateSimilarDomains200Response?> GenerateSimilarDomains(
         GenerateSimilarDomainsRequest request, CancellationToken cancellationToken = default)
     {
-        if (_log)
+        if (_log && _logger.IsEnabled(LogLevel.Debug))
             _logger.LogDebug("Generating Instantly DFY similar domains for {domain}...", request.Domain);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
