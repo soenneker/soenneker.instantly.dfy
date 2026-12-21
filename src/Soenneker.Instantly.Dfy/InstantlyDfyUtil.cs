@@ -1,14 +1,16 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Kiota.Abstractions;
 using Microsoft.Extensions.Logging;
 using Soenneker.Extensions.Task;
 using Soenneker.Extensions.ValueTask;
 using Soenneker.Instantly.ClientUtil.Abstract;
 using Soenneker.Instantly.Dfy.Abstract;
 using Soenneker.Instantly.OpenApiClient;
+using Soenneker.Instantly.OpenApiClient.Api.V2.DfyEmailAccountOrders.Accounts;
+using Soenneker.Instantly.OpenApiClient.Api.V2.DfyEmailAccountOrders;
 using Soenneker.Instantly.OpenApiClient.Models;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -17,6 +19,18 @@ namespace Soenneker.Instantly.Dfy;
 /// <inheritdoc cref="IInstantlyDfyUtil" />
 public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
 {
+    private static readonly Action<ILogger, bool?, Exception?> _logCreate =
+        LoggerMessage.Define<bool?>(LogLevel.Debug, default, "Creating Instantly DFY email account order. Simulation: {simulation}", new LogDefineOptions { SkipEnabledCheck = true });
+
+    private static readonly Action<ILogger, int?, Exception?> _logCancel =
+        LoggerMessage.Define<int?>(LogLevel.Warning, default, "Cancelling Instantly DFY email accounts. Count: {count}");
+
+    private static readonly Action<ILogger, int?, Exception?> _logCheckDomains =
+        LoggerMessage.Define<int?>(LogLevel.Debug, default, "Checking Instantly DFY domain availability. Count: {count}", new LogDefineOptions { SkipEnabledCheck = true });
+
+    private static readonly Action<ILogger, string?, Exception?> _logSimilarDomains =
+        LoggerMessage.Define<string?>(LogLevel.Debug, default, "Generating Instantly DFY similar domains for {domain}...", new LogDefineOptions { SkipEnabledCheck = true });
+
     private const int _batchSize = 100;
 
     private readonly IInstantlyOpenApiClientUtil _instantlyOpenApiClientUtil;
@@ -35,8 +49,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         CancellationToken cancellationToken = default)
     {
         if (_log && _logger.IsEnabled(LogLevel.Debug))
-            _logger.LogDebug("Creating Instantly DFY email account order. Simulation: {simulation}",
-                request.Simulation);
+            _logCreate(_logger, request.Simulation, null);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
@@ -75,12 +88,19 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
-        return await client.Api.V2.DfyEmailAccountOrders.GetAsync(config =>
-        {
-            config.QueryParameters.Limit = limit;
-            config.QueryParameters.StartingAfter = startingAfter;
-        }, cancellationToken).NoSync();
+        var endpoint = client.Api.V2.DfyEmailAccountOrders;
+        if (limit is null && startingAfter is null)
+            return await endpoint.GetAsync(cancellationToken: cancellationToken).NoSync();
+
+        return await endpoint.GetAsync(ConfigureOrders(limit, startingAfter), cancellationToken).NoSync();
     }
+
+    private static Action<RequestConfiguration<DfyEmailAccountOrdersRequestBuilder.DfyEmailAccountOrdersRequestBuilderGetQueryParameters>>
+        ConfigureOrders(int? limit, string? startingAfter) => config =>
+    {
+        config.QueryParameters.Limit = limit;
+        config.QueryParameters.StartingAfter = startingAfter;
+    };
 
     public async ValueTask<ListDfyEmailAccountOrder200Response> GetAll(string? startingAfter = null,
         CancellationToken cancellationToken = default)
@@ -88,16 +108,18 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         var result = new ListDfyEmailAccountOrder200Response();
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
         var endpoint = client.Api.V2.DfyEmailAccountOrders;
+        Action<RequestConfiguration<DfyEmailAccountOrdersRequestBuilder.DfyEmailAccountOrdersRequestBuilderGetQueryParameters>> configurePage = config =>
+        {
+            config.QueryParameters.Limit = _batchSize;
+            config.QueryParameters.StartingAfter = startingAfter;
+        };
+
         while (true)
         {
             if (_log)
                 _logger.LogDebug("Getting Instantly DFY email account orders...");
 
-            ListDfyEmailAccountOrder200Response? response = await endpoint.GetAsync(config =>
-            {
-                config.QueryParameters.Limit = _batchSize;
-                config.QueryParameters.StartingAfter = startingAfter;
-            }, cancellationToken).NoSync();
+            ListDfyEmailAccountOrder200Response? response = await endpoint.GetAsync(configurePage, cancellationToken).NoSync();
 
             if (response?.Items == null || response.Items.Count == 0)
                 break;
@@ -127,13 +149,20 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
-        return await client.Api.V2.DfyEmailAccountOrders.Accounts.GetAsync(config =>
-        {
-            config.QueryParameters.Limit = limit;
-            config.QueryParameters.StartingAfter = startingAfter;
-            config.QueryParameters.WithPasswords = withPasswords;
-        }, cancellationToken).NoSync();
+        var endpoint = client.Api.V2.DfyEmailAccountOrders.Accounts;
+        if (limit is null && startingAfter is null && withPasswords is null)
+            return await endpoint.GetAsync(cancellationToken: cancellationToken).NoSync();
+
+        return await endpoint.GetAsync(ConfigureAccounts(limit, startingAfter, withPasswords), cancellationToken).NoSync();
     }
+
+    private static Action<RequestConfiguration<AccountsRequestBuilder.AccountsRequestBuilderGetQueryParameters>>
+        ConfigureAccounts(int? limit, string? startingAfter, bool? withPasswords) => config =>
+    {
+        config.QueryParameters.Limit = limit;
+        config.QueryParameters.StartingAfter = startingAfter;
+        config.QueryParameters.WithPasswords = withPasswords;
+    };
 
     public async ValueTask<ListDfyEmailAccountOrdersAccounts200Response> GetAllAccounts(string? startingAfter = null,
         bool? withPasswords = null, CancellationToken cancellationToken = default)
@@ -141,17 +170,19 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         var result = new ListDfyEmailAccountOrdersAccounts200Response();
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
         var endpoint = client.Api.V2.DfyEmailAccountOrders.Accounts;
+        Action<RequestConfiguration<AccountsRequestBuilder.AccountsRequestBuilderGetQueryParameters>> configurePage = config =>
+        {
+            config.QueryParameters.Limit = _batchSize;
+            config.QueryParameters.StartingAfter = startingAfter;
+            config.QueryParameters.WithPasswords = withPasswords;
+        };
+
         while (true)
         {
             if (_log)
                 _logger.LogDebug("Getting Instantly DFY email accounts...");
 
-            ListDfyEmailAccountOrdersAccounts200Response? response = await endpoint.GetAsync(config =>
-            {
-                config.QueryParameters.Limit = _batchSize;
-                config.QueryParameters.StartingAfter = startingAfter;
-                config.QueryParameters.WithPasswords = withPasswords;
-            }, cancellationToken).NoSync();
+            ListDfyEmailAccountOrdersAccounts200Response? response = await endpoint.GetAsync(configurePage, cancellationToken).NoSync();
 
             if (response?.Items == null || response.Items.Count == 0)
                 break;
@@ -177,7 +208,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         CancellationToken cancellationToken = default)
     {
         if (_log)
-            _logger.LogWarning("Cancelling Instantly DFY email accounts. Count: {count}", request.Accounts?.Count);
+            _logCancel(_logger, request.Accounts?.Count, null);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
@@ -200,7 +231,7 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         CheckDomainsAvailabilityRequest request, CancellationToken cancellationToken = default)
     {
         if (_log && _logger.IsEnabled(LogLevel.Debug))
-            _logger.LogDebug("Checking Instantly DFY domain availability. Count: {count}", request.Domains?.Count);
+            _logCheckDomains(_logger, request.Domains?.Count, null);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
@@ -225,14 +256,14 @@ public sealed class InstantlyDfyUtil : IInstantlyDfyUtil
         CheckDomainsAvailability200Response? response =
             await CheckDomainsAvailability([domain], cancellationToken).NoSync();
 
-        return response?.Results?.FirstOrDefault();
+        return response?.Results is { Count: > 0 } results ? results[0] : null;
     }
 
     public async ValueTask<GenerateSimilarDomains200Response?> GenerateSimilarDomains(
         GenerateSimilarDomainsRequest request, CancellationToken cancellationToken = default)
     {
         if (_log && _logger.IsEnabled(LogLevel.Debug))
-            _logger.LogDebug("Generating Instantly DFY similar domains for {domain}...", request.Domain);
+            _logSimilarDomains(_logger, request.Domain, null);
 
         InstantlyOpenApiClient client = await _instantlyOpenApiClientUtil.Get(cancellationToken).NoSync();
 
